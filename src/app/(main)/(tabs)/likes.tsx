@@ -121,7 +121,7 @@ export default function LikesScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  // 시작 위치: (알림으로 들어왔으면) 가장 최근 인사 → 방금 무료로 열린 카드 → 첫 모자이크 카드 → 첫 카드.
+  // 시작 위치: (알림으로 들어왔으면) 가장 최근 인사 → 방금 무료로 열린 카드 → 첫 모자이크 카드 → 마지막 카드.
   const startIndex = (list: DiscoverCandidate[]) => {
     const latest = wantLatest.current ? list.findIndex((c) => c.latest_like) : -1;
     if (latest >= 0) {
@@ -130,7 +130,9 @@ export default function LikesScreen() {
     }
     const fresh = freshId.current ? list.findIndex((c) => c.id === freshId.current) : -1;
     if (fresh >= 0) setNewId(list[fresh].id);
-    return fresh >= 0 ? fresh : Math.max(0, list.findIndex((c) => c.locked));
+    if (fresh >= 0) return fresh;
+    const locked = list.findIndex((c) => c.locked);
+    return locked >= 0 ? locked : list.length - 1;
   };
 
   // 들어오는 순간 받아 둔 목록으로 시작 위치를 잡는다 — 새 목록을 받는 동안 떠날 때 보던 카드가
