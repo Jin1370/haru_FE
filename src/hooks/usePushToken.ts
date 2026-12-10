@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import * as Sentry from '@sentry/react-native';
 import { registerToken, unregisterToken } from '@/services/notifications';
 
 // 권한 요청 + Expo Push Token 발급 + BE 등록.
@@ -30,6 +31,18 @@ export async function requestAndRegisterPushToken(): Promise<{
     return { granted: false };
   }
 
+  return registerGrantedToken();
+}
+
+// 이미 허용된 경우에만 토큰 등록 — 권한 창은 띄우지 않는다. 앱 복귀 시 호출:
+// 휴대폰 설정에서 알림을 켜고 돌아온 사람을 앱 재시작 없이 바로 등록한다.
+// (복귀마다 권한 창을 띄우면 Android 는 거부 1회 후에도 다시 뜨므로 묻지 않는다.)
+export async function registerPushTokenIfGranted(): Promise<void> {
+  const { status } = await Notifications.getPermissionsAsync();
+  if (status === 'granted') await registerGrantedToken();
+}
+
+async function registerGrantedToken(): Promise<{ granted: true; token?: string }> {
   try {
     const projectId =
       (Constants.expoConfig?.extra?.eas as { projectId?: string } | undefined)?.projectId;
@@ -46,7 +59,9 @@ export async function requestAndRegisterPushToken(): Promise<{
   } catch (err) {
     // 토큰 발급/등록 실패 — 권한은 받았으나 인프라(APNs/FCM 자격증명) 부재 등.
     // 가입 흐름 무영향. 다음 로그인/settings 진입 시 재시도.
+    // Sentry 로 보고 — 권한은 허용했는데 토큰이 안 생긴 사람을 거부한 사람과 구분하기 위해.
     console.warn('[usePushToken] token register failed', err);
+    Sentry.captureException(err, { tags: { area: 'push_token' } });
     return { granted: true };
   }
 }

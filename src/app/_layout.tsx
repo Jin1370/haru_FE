@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { AppState, Platform, StyleSheet } from 'react-native';
 import { router, Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import * as Notifications from 'expo-notifications';
 import { setAudioModeAsync } from 'expo-audio';
 import { useAuthStore } from '@/stores/authStore';
 import { registerOnSessionExpired, registerOnAccountFrozen } from '@/services/api';
-import { requestAndRegisterPushToken } from '@/hooks/usePushToken';
+import { requestAndRegisterPushToken, registerPushTokenIfGranted } from '@/hooks/usePushToken';
 import { getActiveChatMatchId, isMatchesTabActive } from '@/lib/activeChat';
 import {
   baseHrefForDeepLink,
@@ -292,9 +292,13 @@ function RootLayout() {
   //   * 미허용·denied 상태면 OS 가 모달 표시 (denied 였으면 모달도 미표시 — OS 정책)
   // hasProfile=true 게이트로 setup 진행 중 사용자에는 영향 없음 (그쪽은 photos 가 담당).
   useEffect(() => {
-    if (isAuthenticated && hasProfile) {
-      requestAndRegisterPushToken().catch(() => undefined);
-    }
+    if (!isAuthenticated || !hasProfile) return;
+    requestAndRegisterPushToken().catch(() => undefined);
+    // 앱 복귀 시 재등록 — 휴대폰 설정에서 알림을 켜고 돌아온 사람을 재시작 없이 등록.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') registerPushTokenIfGranted().catch(() => undefined);
+    });
+    return () => sub.remove();
   }, [isAuthenticated, hasProfile]);
 
   const appReady = fontsLoaded && !isLoading;
